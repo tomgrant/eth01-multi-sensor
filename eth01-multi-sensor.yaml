@@ -1,0 +1,110 @@
+esphome:
+  name: wt32-eth01
+  platform: ESP32
+  board: esp32dev
+
+  # Disable RS485 *early* so it can't clamp UART lines (GPIO33 LOW)
+  on_boot:
+    priority: -200
+    then:
+      - output.turn_off: rs485_en_out
+
+# logger:
+#   level: DEBUG
+api:
+ota:
+mdns:
+
+# ---------- Ethernet (Variant B: no power control) ----------
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  power_pin: GPIO16
+  phy_addr: 1
+  clk_mode: GPIO0_IN
+
+# ---------- Drive RS485 enable LOW on GPIO33 ----------
+output:
+  - platform: gpio
+    id: rs485_en_out
+    pin: GPIO33
+
+# ---------- LD2410 on clean UART (TX=GPIO14, RX=GPIO4) ----------
+uart:
+  id: uart_ld2410
+  tx_pin: GPIO14
+  rx_pin: GPIO4
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+ld2410:
+  uart_id: uart_ld2410
+
+binary_sensor:
+  # LD2410 presence flags
+  - platform: ld2410
+    has_target:
+      name: "mmwave Presence"
+      device_class: occupancy
+    has_moving_target:
+      name: "mmwave Moving Target"
+      device_class: motion
+    has_still_target:
+      name: "mmwave Still Target"
+      device_class: occupancy
+
+  # PIR (HC-SR501) on GPIO2 (strap pin used only as input; pulldown avoids float)
+  - platform: gpio
+    name: "PIR Motion"
+    device_class: motion
+    pin:
+      number: GPIO35
+      mode:
+        input: true
+    filters:
+      - delayed_on: 250ms
+      - delayed_off: 5s
+
+sensor:
+  # LD2410 distances / energies
+  - platform: ld2410
+    moving_distance:
+      name: "mmwave Moving Distance"
+    still_distance:
+      name: "mmwave Still Distance"
+    detection_distance:
+      name: "mmwave Detection Distance"
+    moving_energy:
+      name: "mmwave Moving Energy"
+    still_energy:
+      name: "mmwave Still Energy"
+
+  # DHT22 on GPIO15 (works for you now; we can move to GPIO32 later)
+  - platform: dht
+    model: DHT22
+    pin: GPIO32
+    temperature:
+      name: "Temperature"
+    humidity:
+      name: "Humidity"
+    update_interval: 6s
+
+  - platform: internal_temperature
+    name: "Internal Temperature"
+    update_interval: 60s
+
+  - platform: uptime
+    name: Uptime
+    id: sys_uptime
+    update_interval: 60s
+
+# ---- BLE ----
+esp32_ble_tracker:
+  scan_parameters:
+    interval: 1100ms
+    window: 1100ms
+    active: true
+bluetooth_proxy:
+  active: true
